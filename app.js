@@ -30,9 +30,11 @@
     return h;
   }
   function timeOptions(cur, step, from, to) {
-    var h = '<option value="">--:--</option>';
-    for (var m = from || 540; m <= (to || 1320); m += step || 15) h += '<option value="' + hm(m) + '"' + (hm(m) === cur ? ' selected' : '') + '>' + hm(m) + '</option>';
-    return h;
+    // 刻みに合わない今の値（例：固定枠 16:50。名簿の取り込みで入る）も選択肢に足す。足さないと「--:--」になり、保存で時刻が消える（2026-11-24）
+    var list = [], c = toMin(cur);
+    for (var m = from || 540; m <= (to || 1320); m += step || 15) list.push(m);
+    if (c !== null && list.indexOf(c) < 0) { list.push(c); list.sort(function (a, b) { return a - b; }); }
+    return '<option value="">--:--</option>' + list.map(function (m) { return '<option value="' + hm(m) + '"' + (m === c ? ' selected' : '') + '>' + hm(m) + '</option>'; }).join('');
   }
   function checks(name, list, cur, labelOf, valueOf) {
     return '<div class="checks">' + list.map(function (x) { var v = valueOf ? valueOf(x) : x, l = labelOf ? labelOf(x) : x; return '<label><input type="checkbox" name="' + esc(name) + '" value="' + esc(v) + '"' + ((cur || []).indexOf(v) >= 0 ? ' checked' : '') + '>' + esc(l) + '</label>'; }).join('') + '</div>';
