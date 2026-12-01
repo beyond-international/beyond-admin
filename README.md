@@ -26,3 +26,17 @@
 
 - `.claude/launch.json` の `admin-web`（`python -m http.server 3000 --directory admin`）→ `http://localhost:3000`
 - API だけ確かめる：`node tools/admin-call.mjs call <action> '<JSON>'`、結合テスト：`node tools/dev-seed.mjs --reset && node tools/check-admin.mjs`
+
+## 本番と開発用（2026-12-02）
+
+同じ `admin/` を 2 つの公開リポジトリに送る。どちらにつながるかは、開いている URL で `config.js` が決める。
+
+| URL | つながる先 | 送るコマンド | 見分け方 |
+|---|---|---|---|
+| `https://beyond-international.github.io/beyond-admin/` | 本番（beyond-prod） | `npm run deploy:admin` | 上の帯が紺色。帯なし |
+| `https://beyond-international.github.io/beyond-admin-dev/` | 開発用（beyond-dev） | `npm run deploy:admin-dev` | いちばん上に黄色の縞の帯「これは開発用（練習用）の画面です…」、上の帯が茶色、タブの題名に【開発用】 |
+| `http://localhost:3000/` | 開発用 | （手元） | 同上＋メールとパスワードのログイン欄 |
+
+- 画面を直したら、**両方に送る**（片方だけだと版がずれる）。送ったあと `git ls-remote <URL> main` で届いたことを確かめる
+- 開発用の Supabase の Auth の Redirect URLs に `https://beyond-international.github.io/beyond-admin-dev/**` を足してある（12/2）。Site URL は `…/beyond-admin/` のままなので、戻り先が許可リストから外れると本番の画面に飛ぶ
+- 本番の `liffUrl` は空（本番の LIFF ができたら `config.js` の PROD に入れる）
