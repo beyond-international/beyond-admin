@@ -10,6 +10,16 @@
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
   var app = $('#app');
+  // 開発用の印（2026-12-02）：本番と見分けるため、開発用だけ、いちばん上に帯を出し、上の帯の色を変え、タブの題名に【開発用】を付ける
+  (function markEnv() {
+    if (!CFG.envLabel) return;
+    document.body.classList.add('is-dev');
+    document.title = '【' + CFG.envLabel + '】' + document.title;
+    var bar = document.createElement('div');
+    bar.className = 'devbar';
+    bar.textContent = 'これは' + CFG.envLabel + '（練習用）の画面です。ここで入れた内容は、本番には入りません。';
+    document.body.insertBefore(bar, document.body.firstChild);
+  })();
 
   // ---------- 小物 ----------
   function esc(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -784,6 +794,7 @@
           '<div class="muted small" style="margin-top:6px">生徒さんの LINE の初回登録が「確認待ち」になると、「紐付け済み」の人の LINE に「確認待ちが 1 件あります」と届きます（送信元は設定の「運営通知_送信元」の公式アカウント。先にその公式アカウントを友だち追加しておきます）。</div>';
         if (isAdmin) $$('tr[data-email] td:first-child', $('#list')).forEach(function (td) { td.style.cursor = 'pointer'; td.onclick = function () { var tr = td.parentNode, f = $('#sf'); f.email.value = tr.dataset.email; f.name.value = tr.dataset.name; f.role.value = tr.dataset.role; f.active.value = tr.dataset.active; }; });
         $$('.lcode', $('#list')).forEach(function (b) { b.onclick = function () {
+          if (!CFG.liffUrl) { toast('LINE の紐付けは、まだ準備中です（生徒さんの画面の準備ができてから使えます）', 'err'); return; }   // 本番の LIFF ができるまで（2026-12-02）
           busy(b, true);
           api('staff.lineCode').then(function (x) {
             busy(b, false); if (!x.ok) { toast(x.error, 'err'); return; }

@@ -161,3 +161,8 @@ table.tbl td.actions .btn + .btn { margin-left: 4px; }
   table.tbl.cards td.num { text-align: left; }
   table.tbl.cards td input[type=text], table.tbl.cards td textarea, table.tbl.cards td select { max-width: 100%; }
 }
+
+/* 開発用の印（2026-12-02）。本番と見分けるため、開発用だけ色を変える */
+.devbar { background: repeating-linear-gradient(45deg, #ffd24d, #ffd24d 14px, #ffe38a 14px, #ffe38a 28px); color: #4a3200; font-weight: 700; font-size: 13px; text-align: center; padding: 6px 12px; border-bottom: 2px solid #c98a00; }
+body.is-dev .topbar { background: #9a5a00; }
+body.is-dev .topbar .brand .env { font-size: 12px; font-weight: 700; opacity: 1; background: #ffd24d; color: #4a3200; border-color: #ffd24d; }
