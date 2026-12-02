@@ -664,7 +664,7 @@
         });
       });
     } else if (act === 'absent') {
-      confirmBox('期限後欠席にする', describe(b) + '\n\n期限後欠席にします。回数は消化のままで、カレンダーの予定は残り、題名の頭に「キャンセル」が付きます（先生が見て分かるように）。よろしいですか？', '期限後欠席にする', true).then(function (yes) { if (yes) api('bookings.absent', { bookingId: b.id }).then(done); });
+      confirmBox('期限後欠席にする', describe(b) + '\n\n期限後欠席にします。回数は消化のままで、カレンダーの予定は残り、題名の頭に「cxl」（キャンセルの印）が付きます（先生が見て分かるように）。よろしいですか？', '期限後欠席にする', true).then(function (yes) { if (yes) api('bookings.absent', { bookingId: b.id }).then(done); });
     } else if (act === 'refund') {
       promptBox('回数を戻す（特例）', describe(b) + '\n\n回数を1回戻します。電車の遅延・天災などの特例のときだけ使います。', '理由（必須。例：電車遅延、台風）').then(function (reason) { if (reason === null) return; api('bookings.refund', { bookingId: b.id, reason: reason }).then(done); });
     } else if (act === 'close') {
