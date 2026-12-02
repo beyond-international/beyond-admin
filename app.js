@@ -778,7 +778,7 @@
   function pageStaff() {
     var me = S.me, isAdmin = me.staff.role === 'admin';
     var v = shell('<h2>スタッフ <span class="sub">運営の画面にログインできる Google アカウントと、確認待ちの通知を受け取る LINE。登録・変更は管理者だけ</span></h2><div id="list" class="loading">読み込み中…</div>' +
-      (isAdmin ? '<div class="card"><h3 style="margin-top:0">登録・変更</h3><form class="form" id="sf"><div class="field"><label>Google アカウント（メール）</label><input type="email" name="email"></div><div class="field"><label>名前</label><input type="text" name="name"></div><div class="field"><label>役割</label><select name="role"><option value="staff">スタッフ</option><option value="admin">管理者（スタッフの登録ができる）</option></select></div><div class="field"><label>状態</label><select name="active"><option value="true">有効</option><option value="false">無効（ログインできない）</option></select></div></form><button type="button" class="btn" id="save">保存</button><div class="muted small" style="margin-top:6px">同じメールを入れると上書きです。無効にしたアカウントは、ログインできても「登録されていません」になります。</div></div>' : '<div class="muted">あなたは「スタッフ」の役割です。登録・変更は管理者にお願いしてください。</div>'));
+      (isAdmin ? '<div class="card"><h3 style="margin-top:0">登録・変更</h3><div class="muted small" style="margin-bottom:8px">変更するときは、上の一覧のメールを押すと、ここに入ります。役割や状態を選び直して「保存」を押してください。</div><form class="form" id="sf"><div class="field"><label>Google アカウント（メール）</label><input type="email" name="email"></div><div class="field"><label>名前</label><input type="text" name="name"></div><div class="field"><label>役割</label><select name="role"><option value="staff">スタッフ</option><option value="admin">管理者（スタッフの登録ができる）</option></select></div><div class="field"><label>状態</label><select name="active"><option value="true">有効</option><option value="false">無効（ログインできない）</option></select></div></form><button type="button" class="btn" id="save">保存</button><div class="muted small" style="margin-top:6px">同じメールを入れると上書きです。無効にしたアカウントは、ログインできても「登録されていません」になります。</div></div>' : '<div class="muted">あなたは「スタッフ」の役割です。登録・変更は管理者にお願いしてください。</div>'));
     var load = function () {
       api('staff.list').then(function (r) {
         if (!v.isConnected) return;
@@ -792,7 +792,7 @@
         };
         $('#list').innerHTML = '<table class="tbl"><thead><tr><th>メール</th><th>名前</th><th>役割</th><th>状態</th><th>LINE（確認待ちの通知）</th><th>登録</th></tr></thead><tbody>' + r.staff.map(function (x) { return '<tr class="' + (x.active ? '' : 'dim') + '" data-email="' + esc(x.email) + '" data-name="' + esc(x.name) + '" data-role="' + esc(x.role) + '" data-active="' + x.active + '"><td>' + esc(x.email) + (x.email === me.staff.email ? ' <span class="tag blue">あなた</span>' : '') + '</td><td>' + esc(x.name) + '</td><td>' + (x.role === 'admin' ? '管理者' : 'スタッフ') + '</td><td>' + (x.active ? '有効' : '無効') + '</td><td>' + lineCell(x) + '</td><td class="nowrap small">' + fmtDT(x.createdAt) + '</td></tr>'; }).join('') + '</tbody></table>' +
           '<div class="muted small" style="margin-top:6px">生徒さんの LINE の初回登録が「確認待ち」になると、「紐付け済み」の人の LINE に「確認待ちが 1 件あります」と届きます（送信元は設定の「運営通知_送信元」の公式アカウント。先にその公式アカウントを友だち追加しておきます）。</div>';
-        if (isAdmin) $$('tr[data-email] td:first-child', $('#list')).forEach(function (td) { td.style.cursor = 'pointer'; td.onclick = function () { var tr = td.parentNode, f = $('#sf'); f.email.value = tr.dataset.email; f.name.value = tr.dataset.name; f.role.value = tr.dataset.role; f.active.value = tr.dataset.active; }; });
+        if (isAdmin) $$('tr[data-email] td:first-child', $('#list')).forEach(function (td) { td.style.cursor = 'pointer'; td.style.textDecoration = 'underline'; td.title = '押すと、下の「登録・変更」の欄に入ります'; td.onclick = function () { var tr = td.parentNode, f = $('#sf'); f.email.value = tr.dataset.email; f.name.value = tr.dataset.name; f.role.value = tr.dataset.role; f.active.value = tr.dataset.active; f.scrollIntoView({ block: 'center' }); }; });
         $$('.lcode', $('#list')).forEach(function (b) { b.onclick = function () {
           if (!CFG.liffUrl) { toast('LINE の紐付けは、まだ準備中です（生徒さんの画面の準備ができてから使えます）', 'err'); return; }   // 本番の LIFF ができるまで（2026-12-02）
           busy(b, true);
@@ -810,7 +810,7 @@
         }; });
       });
     };
-    if (isAdmin) $('#save').onclick = function () { var d = formData($('#sf')); d.active = d.active === 'true'; busy($('#save'), true); api('staff.save', d).then(function (r) { busy($('#save'), false); toast(r.ok ? r.message : r.error, r.ok ? '' : 'err'); if (r.ok) load(); }); };
+    if (isAdmin) $('#save').onclick = function () { var d = formData($('#sf')); d.active = d.active === 'true'; busy($('#save'), true); api('staff.save', d).then(function (r) { busy($('#save'), false); toast(r.ok ? r.message : r.error, r.ok ? '' : 'err'); if (r.ok) { $('#sf').reset(); load(); } }); };   // 保存できたら入力欄を空に戻す（2026-12-02）
     load();
   }
 
