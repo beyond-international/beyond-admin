@@ -229,6 +229,78 @@ table.tbl td.actions .btn + .btn { margin-left: 4px; }
   .legend i.k-fixed, .legend i.k-once, .legend i.k-class { background: var(--k); }   /* 帯の色（濃い色）に合わせる */
 }
 
+/* 時間割・週と月の表示（2026-12-14 段階 2）。帯は日の表示のスマホ幅（.ttm-bar）と同じ描き方を小さくしたもの（.mini）。
+   週：パソコン幅＝先生×曜日の表（.ttw）、スマホ幅＝先生ごとに 7 日分の小さな帯（.ttwl）。先生 1 人のときは 7 日を縦に（.ttw1。どちらの幅も同じ）
+   月：カレンダー（.ttc。月曜はじまり）。込み具合の色は 4 段階（.lv1〜.lv4。予約の区分の色とかぶらない薄い紫）、出勤なしは灰色（.lv0） */
+.tabs.tt-views { margin-bottom: 0; }
+.tabs.tt-views button { padding: 5px 14px; }
+.ttm-bar.mini { height: 14px; border-radius: 3px; }
+.ttm-bar.mini::after { content: none; }
+.ttm-bar.mini em { font-size: 10px; line-height: 12px; }
+.ttm-row.today { border-color: var(--blue); box-shadow: inset 4px 0 0 var(--blue); }
+.ttm-top b.sat { color: #2b5d8c; } .ttm-top b.sun { color: #b3261e; }
+.ttw-wrap { overflow: auto; max-height: calc(100vh - 215px); background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.ttw { display: grid; grid-template-columns: minmax(110px, 150px) repeat(7, minmax(104px, 1fr)); min-width: min-content; }
+.ttw > * { border: 0; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line); background: #fff; padding: 5px 7px; text-align: left; min-width: 0; }
+.ttw > button { cursor: pointer; }
+.ttw > button:hover, .ttc-day:hover, .ttwl-head button:hover { filter: brightness(.96); }
+.ttw-corner, .ttw-dh { position: sticky; top: 0; z-index: 3; background: #f7f9fb; text-align: center; }
+.ttw-corner { left: 0; z-index: 4; border-left: 0; color: var(--muted); font-size: 12px; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+.ttw-th { position: sticky; left: 0; z-index: 2; background: #f7f9fb; border-left: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttw-dh.sat b { color: #2b5d8c; } .ttw-dh.sun b { color: #b3261e; }
+.ttw-dh.today { box-shadow: inset 0 -3px 0 var(--blue); }
+.ttw-cell.off { background: #f4f6f8; }
+.ttw-cell.today { background: #f3f8fd; }
+.ttw-cell .tt-sum { margin-top: 3px; min-height: 16px; overflow: hidden; text-overflow: ellipsis; }
+.ttwl-head, .ttwl-bars { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.ttwl-head { padding: 0 11px; margin-bottom: 4px; }
+.ttwl-head button { border: 0; background: none; padding: 2px 0; font-size: 11px; line-height: 1.25; color: var(--muted); text-align: center; cursor: pointer; }
+.ttwl-head button b { display: block; font-size: 13px; color: var(--ink); border-radius: 10px; }
+.ttwl-head button.sat, .ttwl-head button.sat b { color: #2b5d8c; } .ttwl-head button.sun, .ttwl-head button.sun b { color: #b3261e; }
+.ttwl-head button.today b { background: var(--blue); color: #fff; }
+.ttw1 { max-width: 720px; }
+.ttc { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.ttc-wd { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); padding: 2px 0; }
+.ttc-wd.sat, .ttc-day.sat .ttc-d { color: #2b5d8c; } .ttc-wd.sun, .ttc-day.sun .ttc-d { color: #b3261e; }
+.ttc-day { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 92px; min-width: 0; padding: 5px 7px; border: 1px solid var(--line); border-radius: 8px; background: #fff; text-align: left; overflow: hidden; cursor: pointer; }
+.ttc-day.lv0, .legend i.lv0 { background: #eceff3; }
+.ttc-day.lv1, .legend i.lv1 { background: #fff; }
+.ttc-day.lv2, .legend i.lv2 { background: #f0ecfb; }
+.ttc-day.lv3, .legend i.lv3 { background: #ddd4f5; }
+.ttc-day.lv4, .legend i.lv4 { background: #c5b7ec; }
+.legend i.lv1, .legend i.lv2, .legend i.lv3, .legend i.lv4 { border-color: #b9aede; margin-right: 2px; }
+.legend i.lg-on { background: #fff; border-color: #c9d1d9; }
+.ttc-day.lv0 { color: var(--muted); }
+.ttc-day.out { opacity: .5; }
+.ttc-day.today { outline: 2px solid var(--blue); outline-offset: -2px; }
+.ttc-d { font-size: 14px; line-height: 1.2; }
+.ttc-n { font-size: 12px; white-space: nowrap; }
+.ttc-n b { font-size: 16px; }
+.ttc-k, .ttc-times { display: flex; flex-wrap: wrap; gap: 2px 3px; }
+.ttc-k i, .ttc-times i { font-style: normal; font-size: 11px; line-height: 1.45; padding: 0 5px; border-radius: 8px; background: var(--kbg); border: 1px solid var(--k); color: var(--ink); white-space: nowrap; }
+.ttc-times i.absent { text-decoration: line-through; opacity: .6; }
+.ttc-times em { font-style: normal; font-size: 10px; color: var(--muted); white-space: nowrap; }
+.ttc-f, .ttc-off { font-size: 11px; color: #44505c; white-space: nowrap; }
+.ttc-sp { display: none; }
+.ttc-lgk { display: inline-flex; flex-wrap: wrap; gap: 6px 14px; }
+.tt-legend.bars i.k-fixed, .tt-legend.bars i.k-once, .tt-legend.bars i.k-class { background: var(--k); }
+@media (max-width: 640px) {
+  .tabs.tt-views { order: -2; width: 100%; }
+  .tabs.tt-views button { flex: 1; }
+  .ttc { gap: 2px; }
+  .ttc-day { min-height: 50px; padding: 3px 1px; align-items: center; border-radius: 6px; }
+  .ttc.one .ttc-day { min-height: 78px; }
+  .ttc-pc { display: none !important; }
+  .ttc-sp { display: inline; }
+  .ttc-d { font-size: 12px; }
+  .ttc-n b { font-size: 15px; }
+  .ttc-times { justify-content: center; gap: 1px; }
+  .ttc-times i { font-size: 9px; padding: 0 2px; border-radius: 5px; }
+  .ttc-times i.x3 { display: none; }
+  .ttc-off { font-size: 10px; }
+  .tt-legend.chips i.k-fixed, .tt-legend.chips i.k-once, .tt-legend.chips i.k-class { background: var(--kbg); }   /* 月の時刻の札は薄い色（帯ではない） */
+}
+
 /* 開発用の印（2026-12-02）。本番と見分けるため、開発用だけ色を変える */
 .devbar { background: repeating-linear-gradient(45deg, #ffd24d, #ffd24d 14px, #ffe38a 14px, #ffe38a 28px); color: #4a3200; font-weight: 700; font-size: 13px; text-align: center; padding: 6px 12px; border-bottom: 2px solid #c98a00; }
 body.is-dev .topbar { background: #9a5a00; }
