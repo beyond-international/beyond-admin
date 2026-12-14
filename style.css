@@ -16,7 +16,8 @@ a { color: var(--blue); }
 .topbar nav a { color: #fff; text-decoration: none; padding: 6px 12px; border-radius: 6px; opacity: .85; }
 .topbar nav a.on { background: rgba(255,255,255,.2); opacity: 1; font-weight: 700; }
 .topbar .who { font-size: 12px; opacity: .9; display: flex; align-items: center; gap: 8px; }
-.topbar .who button { background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 12px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
+@media (min-width: 641px) and (max-width: 1100px) { .topbar { gap: 10px; } .topbar nav a { padding: 6px 8px; } }   /* メニューが 11 個になったので、狭いパソコン幅では間を詰める（2026-12-14） */
+.topbar .who button {background: rgba(255,255,255,.18); color: #fff; border: 1px solid rgba(255,255,255,.4); border-radius: 12px; padding: 2px 10px; font-size: 12px; cursor: pointer; }
 
 .page { padding: 16px 20px 60px; max-width: 1400px; margin: 0 auto; }
 .page h2 { margin: 0 0 12px; font-size: 18px; display: flex; align-items: center; gap: 12px; }
@@ -160,6 +161,72 @@ table.tbl td.actions .btn + .btn { margin-left: 4px; }
   table.tbl.cards td.actions .btn + .btn { margin-left: 0; }
   table.tbl.cards td.num { text-align: left; }
   table.tbl.cards td input[type=text], table.tbl.cards td textarea, table.tbl.cards td select { max-width: 100%; }
+}
+
+/* 時間割（2026-12-14。段階 1：日の表示）。パソコン幅＝時間を縦・先生を横に並べた表（.tt-pc）、スマホ幅＝先生 1 人を横 1 本の帯（.tt-sp）。
+   予約の色：固定＝青、そのつど＝緑、クラス＝橙（--k＝濃い色、--kbg＝札の地の色）。出勤の外＝灰色、空き＝白に点線 */
+.k-fixed { --k: #4a86d4; --kbg: var(--tag-blue); }
+.k-once { --k: #3fa46a; --kbg: var(--tag-green); }
+.k-class { --k: #e08a24; --kbg: var(--tag-orange); }
+.tt-sp { display: none; }
+.tt-date { font-size: 16px; margin-left: 6px; }
+.tt-sum { display: block; font-size: 11px; color: var(--muted); font-weight: 400; white-space: nowrap; }
+.tt-wrap { overflow: auto; max-height: calc(100vh - 215px); min-height: 280px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+.tt { display: grid; grid-template-columns: 54px repeat(var(--tt-n), minmax(132px, 1fr)); min-width: min-content; }
+.tt-corner, .tt-th { position: sticky; top: 0; z-index: 3; background: #f7f9fb; border-bottom: 1px solid var(--line); padding: 5px 8px; }
+.tt-corner { left: 0; z-index: 4; }
+.tt-th { border-left: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.tt-th.off { color: var(--muted); }
+.tt-times { position: sticky; left: 0; z-index: 2; background: #f7f9fb; }
+.tt-times span { position: absolute; right: 6px; font-size: 11px; color: var(--muted); line-height: 1; padding-top: 2px; }
+.tt-col { position: relative; background: #eceff3; border-left: 1px solid var(--line); }
+.tt-on, .tt-other, .tt-lines, .tt-free, .tt-bk, .tt-offlabel { position: absolute; left: 0; right: 0; }
+.tt-on { background: #fff; }
+.tt-other, .ttm-bar i.other, .legend i.lg-other { background: repeating-linear-gradient(135deg, #f8fafb, #f8fafb 5px, #e4e9ee 5px, #e4e9ee 10px); }
+.tt-other span { display: block; font-size: 10px; color: var(--muted); padding: 2px 5px; }
+.tt-lines { top: 0; bottom: 0; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(40, 60, 80, .14) 0, rgba(40, 60, 80, .14) 1px, transparent 1px, transparent var(--tt-hour)); }
+.tt-offlabel { top: 12px; text-align: center; color: var(--muted); font-weight: 600; }
+.tt-free { left: 4px; right: 4px; border: 1px dashed #9aa3ad; border-radius: 6px; color: var(--muted); font-size: 11px; padding: 1px 6px; overflow: hidden; white-space: nowrap; }
+.tt-bk { left: 3px; right: auto; width: calc(100% - 6px); display: block; text-align: left; background: var(--kbg); border: 1px solid var(--k); border-left-width: 4px; border-radius: 6px; padding: 1px 5px; line-height: 1.3; overflow: hidden; cursor: pointer; }
+.tt-bk.half { left: auto; right: 3px; width: 46%; }   /* 先生の時間を押さえていない期限後欠席（設定が ON のとき）。同じ時間の別の予約と並べる */
+.tt-bk:hover, .ttd-it.tt-open:hover, .ttm-row:hover { filter: brightness(.96); }
+.tt-bk b { display: block; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-t, .tt-c { display: block; font-size: 11px; color: #44505c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tt-bk.absent b, .ttd-it.absent b { text-decoration: line-through; color: var(--muted); }
+.tt-mk { display: inline-block; font-size: 10px; line-height: 1.4; border: 1px solid currentColor; border-radius: 8px; padding: 0 5px; margin-left: 4px; background: #fff; white-space: nowrap; }
+.tt-mk.on { color: var(--blue); } .tt-mk.ab { color: var(--err); }
+.tt-legend { flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; }
+.legend i.k-fixed, .legend i.k-once, .legend i.k-class { background: var(--kbg); border-color: var(--k); }
+.legend i.lg-free { background: #fff; border: 1px dashed #9aa3ad; } .legend i.lg-off { background: #eceff3; }
+/* スマホ幅の帯 */
+.ttm-scale { position: relative; height: 16px; margin: 0 11px; font-size: 10px; color: var(--muted); }
+.ttm-scale span { position: absolute; top: 0; transform: translateX(-50%); }
+.ttm-row { display: block; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 8px; margin-bottom: 6px; cursor: pointer; }
+.ttm-row.off b { color: var(--muted); }
+.ttm-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.ttm-bar { display: block; position: relative; height: 22px; background: #dfe4ea; border: 1px solid #c9d1d9; border-radius: 4px; overflow: hidden; }
+.ttm-bar i { position: absolute; top: 0; bottom: 0; }
+.ttm-bar i.on { background: #fff; }
+.ttm-bar i.bk { background: var(--k); box-shadow: inset 1px 0 0 #fff, inset -1px 0 0 #fff; }
+.ttm-bar i.bk.absent { opacity: .45; }
+.ttm-bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; right: 0; pointer-events: none; background: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--ttm-step) - 1px), rgba(40, 60, 80, .22) calc(var(--ttm-step) - 1px), rgba(40, 60, 80, .22) var(--ttm-step)); }
+.ttm-bar em { position: absolute; top: 0; bottom: 0; left: 0; right: 0; text-align: center; font-style: normal; font-size: 11px; line-height: 20px; color: var(--muted); }
+/* 先生 1 人の 1 日（札の一覧） */
+.ttd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.ttd-head b { font-size: 16px; }
+.ttd-info { color: var(--muted); font-size: 13px; margin-bottom: 8px; }
+.ttd { max-width: 560px; }
+.ttd-it { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: var(--kbg); border: 1px solid var(--k); border-left-width: 5px; border-radius: 8px; padding: 7px 10px; margin-bottom: 6px; cursor: pointer; }
+.ttd-it.free { background: #fff; border: 1px dashed #9aa3ad; color: var(--muted); cursor: default; }
+.ttd-time { flex: 0 0 auto; white-space: nowrap; }
+.ttd-main { flex: 1; min-width: 0; }
+.ttd-main b { display: block; }
+.ttd-kind { flex: 0 0 auto; font-size: 11px; color: #44505c; white-space: nowrap; }
+@media (max-width: 640px) {
+  .tt-pc { display: none; }
+  .tt-sp { display: block; }
+  .tt-date { order: -1; width: 100%; margin-left: 0; }
+  .legend i.k-fixed, .legend i.k-once, .legend i.k-class { background: var(--k); }   /* 帯の色（濃い色）に合わせる */
 }
 
 /* 開発用の印（2026-12-02）。本番と見分けるため、開発用だけ色を変える */
