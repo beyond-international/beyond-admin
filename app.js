@@ -419,8 +419,8 @@
   function adjustDialog(s, onDone) {
     openModal({ title: '回数の調整（理由つき）', size: 'narrow', sticky: true,
       body: '<div class="muted small" style="margin-bottom:8px">' + esc(s.family + ' ' + s.given) + ' さん　いま：残り ' + s.remaining + '・先使い ' + s.advance + '。特例のときだけ使います。台帳に「調整」として残ります。</div>' +
-        '<form id="af"><div class="field"><label>どちらを</label><select name="col"><option value="remaining">残り回数</option><option value="advance">先使い回数</option></select></div>' +
-        '<div class="field"><label>増減（例：+1、-2）</label><input type="number" name="delta" value="1" step="1"></div><div class="field"><label>理由（必須）</label><input type="text" name="note"></div></form>',
+        '<form id="af"><input type="hidden" name="col" value="remaining">' +   // 2026-12-14 にん：「先使い回数」の選択肢をなくした。いつも残り回数に足す・引く（先使いを直すときは道具で）
+        '<div class="field"><label>残り回数の増減（例：+1、-2）</label><input type="number" name="delta" value="1" step="1"></div><div class="field"><label>理由（必須）</label><input type="text" name="note"></div></form>',
       footer: '<button type="button" class="btn sub close">やめる</button><button type="button" class="btn save">調整する</button>',
       onOpen: function (bg, close) {
         $('.save', bg).onclick = function () {
