@@ -602,6 +602,8 @@
       '<select id="teacher"><option value="">先生：すべて</option>' + opts(me.teachers, q.teacherId || '', function (t) { return t.name; }, function (t) { return t.id; }) + '</select>' +
       '<select id="store"><option value="">店舗：すべて</option>' + opts(me.stores.map(function (s) { return s.name; }), q.store || '') + '</select>' +
       '<select id="state"><option value="">状態：すべて</option>' + opts(me.lists.states, q.state === undefined ? '予約中' : q.state) + '</select>' +
+      // 経路（2026-12-15）：生徒さんがご自分で入れた予約だけを見る、など。値は bookings.route のまま
+      '<select id="froute"><option value="">経路：すべて</option>' + opts([['生徒', '生徒さんが予約'], ['運営', '運営が入力'], ['固定枠自動', '固定（自動）']], q.route || '', function (x) { return x[1]; }, function (x) { return x[0]; }) + '</select>' +
       '<label class="small"><input type="checkbox" id="fonline"> オンラインだけ</label>' +
       (q.studentId ? '<span class="tag blue">生徒 ' + esc(q.studentId) + ' <a href="#bookings" style="margin-left:4px">×</a></span>' : '') +
       '<button type="button" class="btn sub" id="search">表示</button><span class="grow"></span><button type="button" class="btn sub" id="xlsx">Excel に出す</button><button type="button" class="btn" id="add">＋ 予約を追加</button></div>' +
@@ -610,7 +612,7 @@
     var selected = function () { return $$('.sel:checked', $('#list')).map(function (c) { return c.value; }); };
     var syncBar = function () { var n = selected().length; $('#bulkbar').style.display = n ? '' : 'none'; $('#selcount').textContent = n; };
     var load = function () {
-      var p = { from: $('#from').value, to: $('#to').value, teacherId: $('#teacher').value, store: $('#store').value, state: $('#state').value, studentId: q.studentId || '', online: $('#fonline').checked, q: $('#bq').value.trim() };
+      var p = { from: $('#from').value, to: $('#to').value, teacherId: $('#teacher').value, store: $('#store').value, state: $('#state').value, studentId: q.studentId || '', online: $('#fonline').checked, q: $('#bq').value.trim(), route: $('#froute').value };
       var seq = ++loadSeq;
       api('bookings.list', p).then(function (r) {
         if (!v.isConnected || seq !== loadSeq) return;   // 検索の文字を打っている間に前の応答があとから届いても、描かない
@@ -644,7 +646,7 @@
       var rows = last.map(function (b) { return [b.id, b.date, b.weekday, hm(b.start), hm(b.end), b.studentName, b.teacherName, b.store, b.course, b.state, b.route, b.attention.join('／'), b.memo, b.refundReason, b.operator]; });
       xlsx('ビヨンド_予約一覧_' + $('#from').value + '_' + $('#to').value + '.xlsx', [{ name: '予約一覧', rows: [['期間', $('#from').value + '〜' + $('#to').value, '出力日時', fmtNow()], [], ['予約ID', '日付', '曜日', '開始', '終了', '生徒', '先生', '店舗', 'コース', '状態', '経路', '注意', '要望メモ', '回数戻し理由', '操作者']].concat(rows) }], '予約一覧', rows.length, $('#from').value + '〜' + $('#to').value);
     };
-    $('#search').onclick = load; ['from', 'to', 'teacher', 'store', 'state', 'fonline'].forEach(function (id) { $('#' + id).onchange = load; });
+    $('#search').onclick = load; ['from', 'to', 'teacher', 'store', 'state', 'froute', 'fonline'].forEach(function (id) { $('#' + id).onchange = load; });
     // 検索：打つのを止めて少ししたら探す（Enter でもすぐ）。日本語の変換中は待つ
     $('#bq').oninput = function (e) { if (e.isComposing) return; clearTimeout(bqTimer); bqTimer = setTimeout(load, 350); };
     $('#bq').addEventListener('compositionend', function () { clearTimeout(bqTimer); bqTimer = setTimeout(load, 350); });
