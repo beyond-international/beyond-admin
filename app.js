@@ -274,35 +274,55 @@
   }
 
   // ---------- 生徒 ----------
+  /** 予約の本数を数える月の選択肢：今月と来月（'YYYY-MM'） */
+  function monthChoices() {
+    var m = today().substring(0, 7), y = Number(m.substring(0, 4)), n = Number(m.substring(5)) + 1;
+    if (n > 12) { n = 1; y++; }
+    return [m, y + '-' + (n < 10 ? '0' : '') + n];
+  }
   function pageStudents() {
     var q = S.query;
     var v = shell('<h2>生徒 <span class="sub">名簿の登録・編集、LINE 連携、回数の調整</span></h2>' +
       '<div class="toolbar"><input type="search" id="q" placeholder="氏名・フリガナ・生徒ID" value="' + esc(q.q || '') + '" style="width:260px">' +
       '<select id="status"><option value="">在籍状況：すべて</option>' + opts(['在籍', '休会', '退会'], q.status || '') + '</select>' +
       '<select id="store"><option value="">店舗：すべて</option>' + opts(S.me.stores.map(function (s) { return s.name; }), q.store || '') + '</select>' +
+      // 固定と、対象月の予約の本数での絞り込み（2026-12-15 社長「フレキシブルで、まだ予約していない方」を探す。screen-admin.md 1.1b）。対象月は API の既定＝受付中のいちばん先の月
+      '<select id="fixed"><option value="">固定：すべて</option>' + opts([['yes', '固定あり'], ['no', '固定なし（フレキシブル）']], q.fixed || '', function (x) { return x[1]; }, function (x) { return x[0]; }) + '</select>' +
+      '<select id="month" title="予約の本数を数える月">' + opts(monthChoices(), q.month || '', function (m) { return Number(m.substring(5)) + '月'; }, null, '（受付中の月）') + '</select>' +
+      '<select id="booked"><option value="">予約：すべて</option><option value="none">予約がまだ（0 本）</option><option value="short">予約が月の回数より少ない</option></select>' +
       '<button type="button" class="btn sub" id="search">検索</button><span class="grow"></span><button type="button" class="btn sub" id="xlsx">Excel に出す</button><button type="button" class="btn" id="new">＋ 新規登録</button></div><div id="list" class="loading">読み込み中…</div>');
-    var last = [];
+    if (q.booked) $('#booked').value = q.booked;
+    var last = [], lastMonth = '';
+    var mLabel = function (m) { return m ? Number(m.substring(5)) + '月' : ''; };
     var load = function () {
-      var p = { q: $('#q').value.trim(), status: $('#status').value, store: $('#store').value };
+      var p = { q: $('#q').value.trim(), status: $('#status').value, store: $('#store').value, fixed: $('#fixed').value, booked: $('#booked').value, month: $('#month').value };
       api('students.list', p).then(function (r) {
         if (!v.isConnected) return;
         if (!r.ok) { $('#list').innerHTML = '<div class="msg err">' + esc(r.error) + '</div>'; return; }
-        last = r.students;
-        $('#list').innerHTML = r.students.length ? '<table class="tbl"><thead><tr><th>生徒ID</th><th>氏名</th><th>フリガナ</th><th>店舗</th><th>コース</th><th>在籍</th><th>残り／先使い</th><th>固定枠</th><th>LINE</th><th>印</th></tr></thead><tbody>' +
+        last = r.students; lastMonth = r.month || '';
+        var ml = mLabel(lastMonth);
+        // 予約の絞り込みの言葉に対象月を入れる（「1月の予約がまだ（0 本）」）
+        $('#booked').options[1].textContent = ml + 'の予約がまだ（0 本）'; $('#booked').options[2].textContent = ml + 'の予約が月の回数より少ない';
+        $('#month').options[0].textContent = '（受付中の月：' + ml + '）';
+        var note = p.fixed || p.booked ? '<div class="muted small" style="padding:4px 0">固定・予約で絞り込むときは、クラスの行（グループ・バレエなど）は出しません。' + (p.booked && !p.status ? '休会・退会の方も出しません。' : '') + '</div>' : '';
+        $('#list').innerHTML = note + (r.students.length ? '<table class="tbl"><thead><tr><th>生徒ID</th><th>氏名</th><th>フリガナ</th><th>店舗</th><th>コース</th><th>在籍</th><th>残り／先使い</th><th>固定枠</th><th>' + esc(ml) + 'の予約</th><th>LINE</th><th>印</th></tr></thead><tbody>' +
           r.students.map(function (s) {
+            var mb = s.monthBooked + '／' + (s.monthlyCount || 0);
             return '<tr class="click ' + (s.status === '在籍' ? '' : 'dim') + '" data-id="' + esc(s.id) + '"><td>' + esc(s.id) + '</td><td class="nowrap">' + esc(s.family + ' ' + s.given) + '</td><td class="nowrap">' + esc(s.kana) + (s.kana2 ? '<br>' + esc(s.kana2) : '') + '</td><td>' + esc(s.store) + '</td><td class="nowrap">' + esc(s.course) + '</td><td>' + esc(s.status) + '</td>' +
-              '<td class="num">' + s.remaining + '／' + s.advance + '</td><td class="small">' + esc(fixedText(s)) + '</td><td class="small">' + (s.lineLinked ? '連携済 ' + esc(s.lineLinkedOn) + (s.lineLinked2 ? '<br>2つ目 ' + esc(s.lineLinkedOn2) : '') : '<span class="muted">未連携</span>') + '</td><td>' + tags(s.flags) + '</td></tr>';
-          }).join('') + '</tbody></table><div class="muted small" style="padding:6px">' + r.students.length + ' 人</div>' : '<div class="muted" style="padding:8px">該当する生徒がいません</div>';
+              '<td class="num">' + s.remaining + '／' + s.advance + '</td><td class="small">' + esc(fixedText(s)) + '</td>' +
+              '<td class="num nowrap">' + (s.monthBooked ? esc(mb) : '<span class="tag red">' + esc(mb) + '</span>') + '</td>' +
+              '<td class="small">' + (s.lineLinked ? '連携済 ' + esc(s.lineLinkedOn) + (s.lineLinked2 ? '<br>2つ目 ' + esc(s.lineLinkedOn2) : '') : '<span class="muted">未連携</span>') + '</td><td>' + tags(s.flags) + '</td></tr>';
+          }).join('') + '</tbody></table><div class="muted small" style="padding:6px">' + r.students.length + ' 人</div>' : '<div class="muted" style="padding:8px">該当する生徒がいません</div>');
         $$('tr.click', $('#list')).forEach(function (tr) { tr.onclick = function () { if (isNarrow()) studentQuickView(tr.dataset.id, load); else studentDialog(tr.dataset.id, load); }; });   // スマホ幅は見るだけの窓（2026-10-19）
       });
     };
     $('#search').onclick = load; $('#q').onkeydown = function (e) { if (e.key === 'Enter') load(); };
-    $('#status').onchange = load; $('#store').onchange = load;
+    $('#status').onchange = load; $('#store').onchange = load; $('#fixed').onchange = load; $('#month').onchange = load; $('#booked').onchange = load;
     $('#new').onclick = function () { studentDialog('', load); };
     $('#xlsx').onclick = function () {
       // 曜日NG・希望時間帯は 2026-10-16 に画面から外した（Excel からも）
-      var head = ['生徒ID', '姓', '名', 'フリガナ', 'もう1人のフリガナ', '店舗', 'コース', '月の回数', '使用教材', '英検取得級', '在籍状況', '申請日', '申請区分', '適用月', '在籍状況変更日', '入会日', '希望の先生', '固定枠', '備考', '残り回数', '先使い回数', '回数付与済み月', 'LINE連携日'];
-      var rows = last.map(function (s) { return [s.id, s.family, s.given, s.kana, s.kana2 || '', s.store, s.course, s.monthlyCount, s.textbook, s.eiken, s.status, s.requestDate, s.requestKind, s.applyMonth, s.statusChangedOn, s.joinedOn, s.preferredTeachers.map(teacherName).join('、'), fixedText(s), s.note, s.remaining, s.advance, s.grantedMonth, s.lineLinkedOn]; });
+      var head = ['生徒ID', '姓', '名', 'フリガナ', 'もう1人のフリガナ', '店舗', 'コース', '月の回数', '使用教材', '英検取得級', '在籍状況', '申請日', '申請区分', '適用月', '在籍状況変更日', '入会日', '希望の先生', '固定枠', mLabel(lastMonth) + 'の予約', '備考', '残り回数', '先使い回数', '回数付与済み月', 'LINE連携日'];
+      var rows = last.map(function (s) { return [s.id, s.family, s.given, s.kana, s.kana2 || '', s.store, s.course, s.monthlyCount, s.textbook, s.eiken, s.status, s.requestDate, s.requestKind, s.applyMonth, s.statusChangedOn, s.joinedOn, s.preferredTeachers.map(teacherName).join('、'), fixedText(s), s.monthBooked, s.note, s.remaining, s.advance, s.grantedMonth, s.lineLinkedOn]; });
       xlsx('ビヨンド_名簿_' + today() + '.xlsx', [{ name: '名簿', rows: [['出力日時', fmtNow()], []].concat([head], rows) }], '名簿', rows.length, '');
     };
     load();
