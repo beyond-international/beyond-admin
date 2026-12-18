@@ -518,7 +518,7 @@
     var month = /^\d{4}-\d{2}$/.test(S.query.month || '') ? S.query.month : today().substring(0, 7);
     var v = shell('<h2>シフト <span class="sub">基本パターン（毎週）＋休み・臨時出勤（日付指定）。マスを押すと、その日の休み・臨時出勤を入れられます</span></h2>' +
       '<div class="toolbar"><button type="button" class="btn sub small" id="prev">‹ 前の月</button><b id="mlabel" style="font-size:16px"></b><button type="button" class="btn sub small" id="next">次の月 ›</button><span class="grow"></span>' +
-      '<button type="button" class="btn sub" id="xlsx">Excel に出す</button><button type="button" class="btn sub" id="regen">枠を作り直す（復旧用）</button><button type="button" class="btn" id="newbase">＋ 基本パターンを足す</button></div>' +
+      '<button type="button" class="btn sub" id="xlsx">Excel に出す</button><button type="button" class="btn sub" id="regen">枠を作り直す（復旧用）</button><button type="button" class="btn sub" id="closure">教室のお休みを入れる</button><button type="button" class="btn" id="newbase">＋ 基本パターンを足す</button></div>' +
       '<div class="legend"><span><i style="background:#fdecea"></i>休みが入っている日</span><span><i style="background:#e6f4ea"></i>臨時出勤の日</span><span><span class="bk">2</span> 予約中の件数</span></div><div id="grid" class="loading">読み込み中…</div><div id="below"></div>');
     var go = function (m) { location.hash = '#shifts?month=' + m; };
     $('#prev').onclick = function () { go(addMonths(month, -1)); }; $('#next').onclick = function () { go(addMonths(month, 1)); };
@@ -571,6 +571,7 @@
       });
     };
     $('#newbase').onclick = function () { shiftDialog({ kind: '基本', teacherId: '' }, load); };
+    $('#closure').onclick = function () { closureDialog(load); };
     $('#regen').onclick = function () {
       confirmBox('枠を作り直す', '全員の当月・翌月の枠を、シフトから作り直します（何かおかしいときの復旧用。ふだんはシフトを保存するたびに自動で作り直されます）。予約は消えません。', '作り直す').then(function (yes) {
         if (!yes) return; api('slots.regenerate', {}).then(function (r) { if (!r.ok) { toast(r.error, 'err'); return; } toast(r.message); load(); });
@@ -590,6 +591,46 @@
         $$('.edit', bg).forEach(function (b) { b.onclick = function () { close(); shiftDialog(ex.find(function (e) { return e.id === b.dataset.id; }), onDone); }; });
       } });
   }
+  // 教室のお休み（2027-01。在籍中の先生全員に「休み」（終日）の行をまとめて入れる・まとめて消す。screen-admin.md 4.6）
+  // どちらも、先に dryRun で件数を出して確認の窓 →「はい」で本番の呼び出し
+  function closureDialog(onDone) {
+    var t0 = today();
+    openModal({ title: '教室のお休み（先生全員）', size: 'narrow', sticky: true,
+      body: '<form class="form" id="cf"><div class="field"><label>始まりの日</label><input type="date" name="from" value="' + t0 + '" min="' + t0 + '"></div>' +
+        '<div class="field"><label>終わりの日</label><input type="date" name="to" value="' + t0 + '" min="' + t0 + '"></div>' +
+        '<div class="field full"><label>メモ（必須）</label><input type="text" name="note" placeholder="例：年末年始"><div class="hint">消すときは、このメモと同じ文字で探します</div></div></form>' +
+        '<div class="muted small">「入れる」：在籍中の先生全員に、期間の 1 日ごとに「休み（終日）」を入れます。すでに終日の休みが入っている日は飛ばします。期間は 31 日まで、今日より前の日は入れられません。<br>' +
+        '「消す」：期間の中の、終日の「休み」で、メモがまったく同じ行だけを全員ぶん消します（時間つきの休みや、メモの違う個人のお休みは消しません）。<br>どちらも、先に件数を出して確かめてから入れます。予約は消えません。</div>',
+      footer: '<button type="button" class="btn sub close">やめる</button><button type="button" class="btn danger rm">消す</button><button type="button" class="btn add">入れる</button>',
+      onOpen: function (bg, close) {
+        var run = function (btn, action) {
+          var d = formData($('#cf', bg)); if (!d.to) d.to = d.from;
+          busy(btn, true);
+          api(action, { from: d.from, to: d.to, note: d.note, dryRun: true }).then(function (r) {
+            busy(btn, false);
+            if (!r.ok) { showMsg(bg, r.error, 'err'); return; }
+            showMsg(bg, '');
+            var span = fmtD(r.from) + (r.to !== r.from ? '〜' + fmtD(r.to) : '') + '（' + r.days + ' 日）　メモ「' + r.note + '」';
+            var text = action === 'shifts.closureAdd'
+              ? span + '\n\n在籍中の先生 ' + r.teachers + ' 人に、休み（終日）を ' + r.add + ' 行入れます。' + (r.skip ? '\nすでに終日の休みが入っている ' + r.skip + ' 行は飛ばします。' : '') +
+                (r.bookings ? '\n\nこの期間に予約中の予約が ' + r.bookings + ' 件あります。予約は残りますが、出勤時間の外になります。振替の連絡をお願いします。' : '\n\nこの期間に予約中の予約はありません。')
+              : span + '\n\n先生 ' + r.teachers + ' 人の、休み（終日）を ' + r.remove + ' 行消します。';
+            var nothing = action === 'shifts.closureAdd' ? !r.add : !r.remove;
+            if (nothing) { showMsg(bg, action === 'shifts.closureAdd' ? '入れる行はありません（全員、もう終日の休みが入っています）' : '消す行はありません（同じメモの終日のお休みが、この期間にありません）', 'warn'); return; }
+            confirmBox(action === 'shifts.closureAdd' ? '教室のお休みを入れる' : '教室のお休みを消す', text, action === 'shifts.closureAdd' ? '入れる' : '消す', action !== 'shifts.closureAdd').then(function (yes) {
+              if (!yes) return; busy(btn, true);
+              api(action, { from: d.from, to: d.to, note: d.note }).then(function (x) {
+                busy(btn, false);
+                if (!x.ok) { showMsg(bg, x.error, 'err'); return; }
+                toast(x.message); close(); if (onDone) onDone();
+              });
+            });
+          });
+        };
+        $('.add', bg).onclick = function () { run($('.add', bg), 'shifts.closureAdd'); };
+        $('.rm', bg).onclick = function () { run($('.rm', bg), 'shifts.closureRemove'); };
+      } });
+  }
   function shiftDialog(s, onDone) {
     var me = S.me, isNew = !s.id, tAct = me.teachers.filter(function (t) { return t.active || t.id === s.teacherId; });
     var kind = s.kind || '基本';
@@ -597,7 +638,7 @@
       body: '<form class="form" id="wf"><input type="hidden" name="kind" value="' + esc(kind) + '">' +
         '<div class="field full"><label>先生</label><select name="teacherId"' + (isNew ? '' : ' disabled') + '>' + opts(tAct, s.teacherId, function (t) { return t.name; }, function (t) { return t.id; }, '選んでください') + '</select></div>' +
         (kind === '基本' ? '<div class="field"><label>曜日</label><select name="weekday">' + opts(me.lists.weekdays, s.weekday, null, null, '選んでください') + '</select></div>' : '<div class="field"><label>日付</label><input type="date" name="date" value="' + esc(s.date) + '"></div>') +
-        (kind === '休み' ? '<div class="field"><label>休みの範囲</label><select name="allDay" id="allDay"><option value="1"' + (s.allDay || (!isNew && !s.start) ? ' selected' : '') + '>終日</option><option value="0"' + (!(s.allDay || (!isNew && !s.start)) ? ' selected' : '') + '>時間を指定</option></select></div>' : '<div class="field"><label>店舗</label><select name="store">' + opts(me.stores.map(function (x) { return x.name; }), s.store, null, null, '選んでください') + '</select><div class="hint">必ず店舗を選びます（2026-10-16：校舎間の移動は扱わない。同じ日に校舎をまたぐ先生に当たる生徒さんは、運営が「予約」の「＋ 予約を追加」で入れます）</div></div>') +
+        (kind === '休み' ? '<div class="field"><label>休みの範囲</label><select name="allDay" id="allDay"><option value="1"' + (s.allDay || (!isNew && !s.start) ? ' selected' : '') + '>終日</option><option value="0"' + (!(s.allDay || (!isNew && !s.start)) ? ' selected' : '') + '>時間を指定</option></select></div>' : '<div class="field"><label>店舗</label><select name="store" id="wstore"></select><div class="hint" id="wstoreHint"></div></div>') +
         '<div class="field" id="timeRow"><label>開始〜終了</label><div class="row"><select name="start" style="width:110px">' + timeOptions(s.start, me.stepMinutes, 480, 1380) + '</select>〜<select name="end" style="width:110px">' + timeOptions(s.end, me.stepMinutes, 480, 1380) + '</select></div></div>' +
         (kind === '基本' ? '<div class="field"><label>適用開始日（任意）</label><input type="date" name="validFrom" value="' + esc(s.validFrom) + '"><div class="hint">「来月からシフトを変える」を前もって入れるとき</div></div><div class="field"><label>適用終了日（任意）</label><input type="date" name="validTo" value="' + esc(s.validTo) + '"></div>' : '') +
         '<div class="field full"><label>備考</label><input type="text" name="note" value="' + esc(s.note) + '"></div></form>' +
@@ -608,10 +649,25 @@
         var form = $('#wf', bg);
         var syncTime = function () { if ($('#allDay', bg)) $('#timeRow', bg).style.display = $('#allDay', bg).value === '1' ? 'none' : ''; };
         if ($('#allDay', bg)) $('#allDay', bg).onchange = syncTime; syncTime();
+        // 店舗：「指定なし（担当店舗のどこでも）」は、担当店舗が 2 つ以上の先生のときだけ出す（2027-01 に戻した。10/19 に外していた）。
+        // 店舗が空の行（一覧で「どこでも」）を開いたときは、勝手に 1 つ選ばれないよう「指定なし」のままにする。値 '*' は保存のときに空へ
+        var ANY = '*';
+        var syncStore = function () {
+          var sel = $('#wstore', bg); if (!sel) return;
+          var t = me.teachers.find(function (x) { return x.id === form.teacherId.value; });
+          var many = !!t && (t.stores || []).length >= 2, keepAny = !isNew && !s.store && kind !== '休み';
+          var cur = sel.options.length ? sel.value : (keepAny ? ANY : s.store);
+          var list = (many || keepAny ? [[ANY, '指定なし（担当店舗のどこでも）']] : []).concat(me.stores.map(function (x) { return [x.name, x.name]; }));
+          if (cur === ANY && !(many || keepAny)) cur = '';
+          sel.innerHTML = opts(list, cur, function (x) { return x[1]; }, function (x) { return x[0]; }, '選んでください');
+          $('#wstoreHint', bg).textContent = many || keepAny ? '「指定なし」にすると、担当店舗（' + (t ? t.stores.join('・') : '') + '）のどこの生徒さんの予約も入ります。同じ日に教室をまたぐときの移動の時間は、店舗の組ごとの設定で空きます（画面にない設定です。変えるときは蒲澤へ）' : '店舗を選びます';
+        };
+        if ($('#wstore', bg)) { syncStore(); if (isNew) form.teacherId.onchange = syncStore; }
         $('.save', bg).onclick = function () {
           var d = formData(form); d.teacherId = form.teacherId.value; if (!isNew) d.shiftId = s.id;
           if (d.allDay === '1') { d.start = ''; d.end = ''; } delete d.allDay;
-          if (kind !== '休み' && !d.store) { showMsg(bg, '店舗を選んでください', 'err'); return; }   // 「指定なし」は 2026-10-16 にやめた
+          if (kind !== '休み' && !d.store) { showMsg(bg, '店舗を選んでください', 'err'); return; }
+          if (d.store === ANY) d.store = '';   // 指定なし（担当店舗のどこでも）。API は店舗なしを受け付ける
           busy($('.save', bg), true);
           api('shifts.save', d).then(function (r) {
             busy($('.save', bg), false);
