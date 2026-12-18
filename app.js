@@ -347,12 +347,63 @@
         body: '<div style="margin-bottom:6px">' + esc(s.kana) + (s.kana2 ? '／' + esc(s.kana2) : '') + '　<span class="muted">' + esc(s.store) + '・' + esc(s.course || 'コース確認中') + '</span>' + (s.status !== '在籍' ? ' <span class="tag orange">' + esc(s.status) + '</span>' : '') + hideCountTag(s) + '</div>' +
           kv('残り回数／先使い', '<b style="font-size:18px">' + s.remaining + '</b>／' + s.advance) +
           kv('月の回数', esc(s.monthlyCount)) + kv('固定枠', esc(fixedText(s)) || '<span class="muted">なし</span>') + kv('LINE', lines) +
+          (sameLineHtml(r) ? kv('同じ LINE の生徒', sameLineHtml(r)) : '') +
           '<div style="padding:6px 0"><div class="muted small">これからの予約（' + (r.upcoming || []).length + ' 件）</div>' + (up || '<span class="muted">なし</span>') + '</div>' +
           '<div class="muted small" style="margin-top:6px">名簿の編集（コース・固定枠・LINE の解除など）はパソコンの画面で。ここでは回数の調整だけできます。</div>',
         left: '<button type="button" class="btn sub adjust">回数の調整</button><a class="btn ghost" href="#bookings?studentId=' + esc(s.id) + '">予約を見る</a>',
         footer: '<button type="button" class="btn sub close">閉じる</button>',
-        onOpen: function (bg, close) { $('.adjust', bg).onclick = function () { adjustDialog(s, function () { close(); if (onDone) onDone(); studentQuickView(id, onDone); }); }; } });
+        onOpen: function (bg, close) {
+          $('.adjust', bg).onclick = function () { adjustDialog(s, function () { close(); if (onDone) onDone(); studentQuickView(id, onDone); }); };
+          $$('.sameline', bg).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); close(); studentQuickView(a.dataset.id, onDone); }; });
+        } });
     });
+  }
+
+  /**
+   * 同じ LINE の生徒（2026-12-19 zan-1016 8章）：students.get の sameLine を1行に。押すとその生徒の窓へ（.sameline の data-id）。いなければ空
+   * この生徒に LINE が2つあるときだけ、どちらの LINE で同じかを添える
+   */
+  function sameLineHtml(r) {
+    var list = r.sameLine || [];
+    if (!list.length) return '';
+    var two = (r.lines || []).length > 1;
+    return list.map(function (x) {
+      return '<a href="#students?id=' + esc(x.studentId) + '" class="sameline" data-id="' + esc(x.studentId) + '">' + esc(x.studentId) + ' ' + esc(x.name) + ' さん</a>' +
+        (x.status !== '在籍' ? '<span class="muted small">（' + esc(x.status) + '）</span>' : '') + (two ? '<span class="muted small">（' + x.mySlot + 'つ目の LINE）</span>' : '');
+    }).join('、');
+  }
+
+  /**
+   * この LINE を、この生徒にもつなぐ（2026-12-19）。元の生徒IDを入れて確かめる（dryRun）→ 確認の窓 →「つなぐ」で実行。
+   * 元の生徒に LINE が2つ（ペアの行）なら、どちらかを選んでもらう
+   */
+  function linkSameLineDialog(s, onDone) {
+    openModal({ title: '同じ LINE をつなぐ　' + s.family + ' ' + s.given, size: 'narrow', sticky: true,
+      body: '<div class="muted small" style="margin-bottom:8px">ほかの生徒につながっている LINE を、' + esc(s.family + ' ' + s.given) + ' さんにもつなぎます。同じ方が名簿に2行あるとき、ご兄弟で片方だけ登録したときに使います。生徒さんは初回登録をやり直さなくて済みます。</div>' +
+        '<div class="field"><label>つなぐ元の生徒ID（LINE がつながっている生徒）</label><input type="text" id="lsFrom" placeholder="例 S0237" style="max-width:200px"></div><div id="lsSlot"></div>',
+      footer: '<button type="button" class="btn sub close">やめる</button><button type="button" class="btn ok">確かめる</button>',
+      onOpen: function (bg, close) {
+        $('#lsFrom', bg).oninput = function () { $('#lsSlot', bg).innerHTML = ''; };   // 元を変えたら、LINE の選択は選び直し
+        $('.ok', bg).onclick = function () {
+          var sel = $('input[name=lsSlot]:checked', bg);
+          var q = { studentId: s.id, fromStudentId: $('#lsFrom', bg).value.trim().toUpperCase(), slot: sel ? Number(sel.value) : 0 };
+          busy($('.ok', bg), true);
+          api('students.linkSameLine', Object.assign({ dryRun: true }, q)).then(function (r) {
+            busy($('.ok', bg), false);
+            if (!r.ok && r.code === 'choose') {
+              $('#lsSlot', bg).innerHTML = '<div class="field"><label>どちらの LINE をつなぎますか</label>' + (r.lines || []).map(function (l) {
+                return '<label style="display:block"><input type="radio" name="lsSlot" value="' + l.slot + '"> ' + l.slot + 'つ目' + (l.lineName ? '（' + esc(l.lineName) + '）' : '') + '</label>'; }).join('') + '</div>';
+              showMsg(bg, r.error, 'warn'); return;
+            }
+            if (!r.ok) { showMsg(bg, r.error, 'err'); return; }
+            showMsg(bg, '');
+            confirmBox('同じ LINE をつなぐ', r.message, 'つなぐ').then(function (yes) {
+              if (!yes) return;
+              api('students.linkSameLine', q).then(function (x) { if (!x.ok) { showMsg(bg, x.error, 'err'); return; } toast(x.message); close(); if (onDone) onDone(); });
+            });
+          });
+        };
+      } });
   }
 
   /** prefill：新規のときの初期値（初回登録の「名簿に追加して承認」から。2026-10-01）。onDone(保存の応答) */
@@ -381,11 +432,13 @@
         '<div class="hint">生徒さんの画面に「あと n 回」などが出なくなります。予約の手順はほかの方と同じで、月の回数まで取れます。上限に達すると「これ以上のご予約は、LINE のメッセージでご連絡ください」と出ます。ご請求は「実績」で数えてください</div></div>' +
         '<div class="field full"><label>備考</label><textarea name="note">' + esc(s.note) + '</textarea></div></form>' +
         (isNew ? '' : '<div class="readonly-box" style="margin-top:10px"><span>生徒ID <b>' + esc(s.id) + '</b></span><span>残り回数 <b>' + s.remaining + '</b>／先使い <b>' + s.advance + '</b></span><span>回数付与済み月 <b>' + esc(s.grantedMonth) + '</b></span>' +
-          '<span>LINE <b>' + (s.lineLinked ? (data.lines || []).map(function (l) { return (data.lines.length > 1 ? l.slot + 'つ目 ' : '連携済み ') + esc(l.linkedOn) + (l.lineName ? '（' + esc(l.lineName) + '）' : ''); }).join('／') || '連携済み ' + esc(s.lineLinkedOn) : '未連携') + '</b></span><span>在籍状況変更日 <b>' + esc(s.statusChangedOn || '—') + '</b></span><span>今日以降の予約 <b>' + data.upcoming.length + ' 件</b></span><span>登録 <b>' + fmtDT(s.createdAt) + '</b></span><span>更新 <b>' + fmtDT(s.updatedAt) + '</b></span></div>' +
+          '<span>LINE <b>' + (s.lineLinked ? (data.lines || []).map(function (l) { return (data.lines.length > 1 ? l.slot + 'つ目 ' : '連携済み ') + esc(l.linkedOn) + (l.lineName ? '（' + esc(l.lineName) + '）' : ''); }).join('／') || '連携済み ' + esc(s.lineLinkedOn) : '未連携') + '</b></span>' + (sameLineHtml(data) ? '<span>同じ LINE の生徒 <b>' + sameLineHtml(data) + '</b></span>' : '') + '<span>在籍状況変更日 <b>' + esc(s.statusChangedOn || '—') + '</b></span><span>今日以降の予約 <b>' + data.upcoming.length + ' 件</b></span><span>登録 <b>' + fmtDT(s.createdAt) + '</b></span><span>更新 <b>' + fmtDT(s.updatedAt) + '</b></span></div>' +
           '<details style="margin-top:10px"><summary class="muted small">回数の履歴（台帳。新しい順・50件まで）</summary><table class="tbl small"><thead><tr><th>日時</th><th>列</th><th>増減</th><th>理由</th><th>予約ID</th><th>備考</th><th>その後（残り／先使い）</th><th>操作者</th></tr></thead><tbody>' +
           data.ledger.map(function (l) { return '<tr><td class="nowrap">' + fmtDT(l.at) + '</td><td>' + esc(l.col) + '</td><td class="num">' + (l.delta > 0 ? '+' : '') + l.delta + '</td><td>' + esc(l.reason) + '</td><td>' + esc(l.bookingId) + '</td><td>' + esc(l.note) + '</td><td class="num">' + l.remainingAfter + '／' + l.advanceAfter + '</td><td class="small">' + esc(l.operator) + '</td></tr>'; }).join('') + '</tbody></table></details>');
       var m = openModal({ title: isNew ? '生徒の新規登録' : '生徒の編集　' + s.family + ' ' + s.given, body: body, sticky: true,
-        left: isNew ? '' : '<button type="button" class="btn sub adjust">回数の調整</button>' + (s.lineLinked2 ? (data.lines || []).map(function (l) { return '<button type="button" class="btn sub unlink" data-slot="' + l.slot + '">LINE連携を解除（' + l.slot + 'つ目' + (l.lineName ? '：' + esc(l.lineName) : '') + '）</button>'; }).join('') : s.lineLinked ? '<button type="button" class="btn sub unlink" data-slot="">LINE連携を解除</button>' : '') + '<a class="btn ghost" href="#bookings?studentId=' + esc(s.id) + '">予約を見る</a>',
+        left: isNew ? '' : '<button type="button" class="btn sub adjust">回数の調整</button>' + (s.lineLinked2 ? (data.lines || []).map(function (l) { return '<button type="button" class="btn sub unlink" data-slot="' + l.slot + '">LINE連携を解除（' + l.slot + 'つ目' + (l.lineName ? '：' + esc(l.lineName) : '') + '）</button>'; }).join('') : s.lineLinked ? '<button type="button" class="btn sub unlink" data-slot="">LINE連携を解除</button>' : '') +
+          // 同じ LINE をつなぐ（2026-12-19）：未連携か、ペアの行で2つ目が空いているときだけ出す（ほかは解除してから）
+          (s.status !== '退会' && (!s.lineLinked || (s.kana2 && !s.lineLinked2)) ? '<button type="button" class="btn sub linksame">同じ LINE をつなぐ</button>' : '') + '<a class="btn ghost" href="#bookings?studentId=' + esc(s.id) + '">予約を見る</a>',
         footer: '<button type="button" class="btn sub close">閉じる</button><button type="button" class="btn save">保存</button>',
         onOpen: function (bg, close) {
           var form = $('#sf', bg);
@@ -432,6 +485,8 @@
           };
           if (!isNew) {
             $('.adjust', bg).onclick = function () { adjustDialog(s, function () { close(); studentDialog(id, onDone); }); };
+            if ($('.linksame', bg)) $('.linksame', bg).onclick = function () { linkSameLineDialog(s, function () { close(); if (onDone) onDone(); studentDialog(id, onDone); }); };
+            $$('.sameline', bg).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); close(); studentDialog(a.dataset.id, onDone); }; });
             $$('.unlink', bg).forEach(function (ub) { ub.onclick = function () {
               var slot = Number(ub.dataset.slot) || 0;
               confirmBox('LINE連携を解除', s.family + ' ' + s.given + ' さんの LINE 連携' + (slot ? '（' + slot + 'つ目）' : '') + 'を解除します。\n生徒さんは次回 LINE を開いたときに初回登録をやり直します。\n兄弟で同じ LINE を使っている他の行には影響しません。' + (slot ? '\nもう1つの LINE はそのままです。' : ''), '解除する', true).then(function (yes) {
