@@ -1524,8 +1524,14 @@
         $$('.save', $('#items')).forEach(function (btn) { btn.onclick = function () {
           var el = $('[data-key="' + btn.dataset.key.replace(/"/g, '\\"') + '"]', $('#items'));
           var go = function () { busy(btn, true); api('settings.save', { key: btn.dataset.key, value: el.value }).then(function (r) { busy(btn, false); toast(r.ok ? r.message : r.error, r.ok ? '' : 'err'); if (r.ok) loadItems(); }); };
-          if (btn.dataset.tier !== '2') { go(); return; }
           var s = r.settings.find(function (x) { return x.key === btn.dataset.key; });
+          // すぐ効く設定のうち、確かめの要るもの（移動時間。2026-12-27）：前と後の値と、何が変わるかを見せてから保存する
+          if (btn.dataset.tier !== '2' && s && s.confirm) {
+            if (s.value === el.value) { toast('変更はありません'); return; }
+            confirmBox('設定の変更：' + btn.dataset.key, '「' + s.value + '」→「' + el.value + '」\n\n' + s.effect + '\n\nこの変更は操作ログに残ります。', 'すぐに変える').then(function (yes) { if (yes) go(); else loadItems(); });
+            return;
+          }
+          if (btn.dataset.tier !== '2') { go(); return; }
           if (s && s.value === el.value && (s.pendingValue === null || s.pendingValue === undefined)) { toast('変更はありません'); return; }
           confirmBox('設定の変更：' + btn.dataset.key, '「' + (s ? (s.value === '' ? '空欄' : s.value) : '') + '」→「' + (el.value === '' ? '空欄' : el.value) + '」\n\nいつから：' + fromLabel + 'から。それまでは今の値のままです。\n\n' + (s ? s.effect : '') + '\n\nこの変更は操作ログに残ります。', fromLabel + 'から変える').then(function (yes) { if (yes) go(); else loadItems(); });
         }; });
