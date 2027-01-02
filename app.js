@@ -366,7 +366,7 @@
       openModal({ title: s.family + ' ' + s.given + '　' + s.id, size: 'narrow',
         body: '<div style="margin-bottom:6px">' + esc(s.kana) + (s.kana2 ? '／' + esc(s.kana2) : '') + '　<span class="muted">' + esc(s.store) + '・' + esc(s.course || 'コース確認中') + '</span>' + (s.status !== '在籍' ? ' <span class="tag orange">' + esc(s.status) + '</span>' : '') + hideCountTag(s) + '</div>' +
           kv('あと入れられる回数', '<span style="font-size:18px">' + canBookHtml(s) + '</span>' + canBookSub(s)) +
-          kv('月の回数', esc(s.monthlyCount)) + kv('固定枠', esc(fixedText(s)) || '<span class="muted">なし</span>') + kv('LINE', lines) +
+          kv('月の回数', esc(s.monthlyCount)) + kv('固定枠', esc(fixedText(s)) || '<span class="muted">なし</span>') + '<div class="skips">' + skipsHtml(s, r.skips) + '</div>' + kv('LINE', lines) +
           (sameLineHtml(r) ? kv('同じ LINE の生徒', sameLineHtml(r)) : '') + more +
           '<div style="padding:6px 0"><div class="muted small">これからの予約（' + (r.upcoming || []).length + ' 件）</div>' + (up || '<span class="muted">なし</span>') + '</div>' +
           '<div class="bigacts" style="margin:12px 0 0"><button type="button" class="btn editst">名簿を直す</button><button type="button" class="btn sub adjust">回数の調整</button></div><div class="muted small">「名簿を直す」：お名前・コース・固定のレッスン・休会や退会・LINE の解除など</div>',
@@ -375,9 +375,60 @@
         onOpen: function (bg, close) {
           $('.editst', bg).onclick = function () { close(); studentDialog(id, onDone); };
           $('.adjust', bg).onclick = function () { adjustDialog(s, function () { close(); if (onDone) onDone(); studentQuickView(id, onDone); }); };
+          bindSkips(bg, s, function () { close(); if (onDone) onDone(); studentQuickView(id, onDone); });
           $$('.sameline', bg).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); close(); studentQuickView(a.dataset.id, onDone); }; });
         } });
     });
+  }
+
+  /**
+   * 固定を休む日（2026-12-31 社長。screen-admin.md 19章）：一覧（日付・回数を戻すか・メモ・処理済みか）と、足す・消す。
+   * 生徒の編集の窓と、スマホの手前の窓で共用。名簿の「保存」とは関係なく、押したその場で入る。足すボタンは、在籍で固定のある方だけ
+   */
+  function skipsHtml(s, list) {
+    list = list || [];
+    return '<div class="muted small">固定を休む日（今月からあと）</div>' + (list.map(function (k) {
+      return '<div class="skiprow"><span class="sktext"><b>' + fmtD(k.date) + '</b> ' + (k.refund ? '<span class="tag green">回数を戻す</span>' : '<span class="tag orange">回数は戻さない</span>') + ' <span class="tag">' + (k.applied ? '処理済み' : 'これから') + '</span>' +
+        (k.note ? '<span class="sknote">' + esc(k.note) + '</span>' : '') + '</span>' + (k.applied ? '' : '<button type="button" class="btn sub skdel" data-date="' + esc(k.date) + '">消す</button>') + '</div>';
+    }).join('') || '<div class="muted">なし</div>') +
+      (s.status === '在籍' && (s.fixedSlots || []).length ? '<button type="button" class="btn sub skadd">＋ 固定を休む日を入れる</button>' : '');
+  }
+  function bindSkips(bg, s, reload) {
+    var add = $('.skadd', bg);
+    if (add) add.onclick = function () { skipDialog(s, reload); };
+    $$('.skdel', bg).forEach(function (b) { b.onclick = function () {
+      confirmBox('固定を休む日を消す', s.family + ' ' + s.given + ' さんの ' + fmtD(b.dataset.date) + ' を、休む日から消します。この日の固定のレッスンは、いつもどおり入ります。', '消す', true).then(function (yes) {
+        if (!yes) return;
+        busy(b, true);
+        api('fixed.skip', { op: 'remove', studentId: s.id, date: b.dataset.date }).then(function (r) { busy(b, false); if (!r.ok) { toast(r.error, 'err'); return; } toast(r.message); reload(); });
+      });
+    }; });
+  }
+  function skipDialog(s, onDone) {
+    openModal({ title: '固定を休む日　' + s.family + ' ' + s.given, size: 'narrow', sticky: true,
+      body: '<div class="muted small" style="margin-bottom:8px">固定：' + esc(fixedText(s)) + '<br>まだ予約が入っていない先の月でも入れられます。毎月の自動の投入が、その日を飛ばします（ほかの週で埋めません）。もう予約が入っている日なら、その場で予約を取り消します。</div>' +
+        '<div class="field"><label>休む日（固定の曜日の日。1 日ずつ）</label><input type="date" class="sk-date" min="' + addDays(today(), 1) + '"></div>' +
+        '<div class="field" style="margin-top:10px"><label>回数</label><label class="skopt"><input type="radio" name="skRefund" value="true"><span>回数を戻す<small>その分は残り、振替に使えます</small></span></label>' +
+        '<label class="skopt"><input type="radio" name="skRefund" value="false"><span>回数を戻さない<small>1 回使ったことにします（月謝の調整に充てるお休みなど）</small></span></label></div>' +
+        '<div class="field"><label>メモ（「回数を戻さない」ときは理由が必須）</label><input type="text" class="sk-note" maxlength="200" placeholder="例 修学旅行"></div>',
+      footer: '<button type="button" class="btn sub close">やめる</button><button type="button" class="btn ok">休む日に入れる</button>',
+      onOpen: function (bg, close) {
+        $('.ok', bg).onclick = function () {
+          var sel = $('input[name=skRefund]:checked', bg), date = $('.sk-date', bg).value, note = $('.sk-note', bg).value.trim();
+          if (!date) { showMsg(bg, '休む日を選んでください', 'err'); return; }
+          if (!sel) { showMsg(bg, '回数を戻すか、戻さないかを選んでください', 'err'); return; }
+          if (sel.value === 'false' && !note) { showMsg(bg, '「回数を戻さない」ときは、理由を入力してください', 'err'); return; }
+          busy($('.ok', bg), true);
+          api('fixed.skip', { op: 'add', studentId: s.id, date: date, refund: sel.value === 'true', note: note }).then(function (r) {
+            busy($('.ok', bg), false);
+            if (!r.ok) { showMsg(bg, r.error, 'err'); return; }
+            close();
+            // 何が起きたか（取り消した・控えただけ）は長いので、窓で出す。もとの窓の描き直しは、これを閉じてから（先に描くと、この窓が下に隠れる）
+            openModal({ title: '固定を休む日を入れました', size: 'narrow', sticky: true, body: '<div class="skresult" style="white-space:pre-wrap">' + esc(r.message) + '</div>',
+              onOpen: function (bg2) { $$('.close, .x', bg2).forEach(function (b) { b.addEventListener('click', function () { if (onDone) onDone(); }); }); } });
+          });
+        };
+      } });
   }
 
   /**
@@ -455,7 +506,7 @@
         '<div class="field full"><label><input type="checkbox" id="noRoom"' + (s.noRoom ? ' checked' : '') + '> 教室を使わない（派遣など）</label>' +
         '<div class="hint">この行の予約は、教室の数に数えません（教室の数は「設定」の店舗で決めます）</div></div>' +
         '<div class="field full"><label>備考</label><textarea name="note">' + esc(s.note) + '</textarea></div></form>' +
-        (isNew ? '' : '<div class="readonly-box" style="margin-top:10px"><span>生徒ID <b>' + esc(s.id) + '</b></span><span>あと入れられる回数 ' + canBookHtml(s) + '</span><span class="muted">内訳：残り <b>' + s.remaining + '</b>・先使い <b>' + s.advance + '</b></span><span>回数付与済み月 <b>' + esc(s.grantedMonth) + '</b></span>' +
+        (isNew ? '' : '<div class="skips" id="skips" style="margin-top:10px">' + skipsHtml(s, data.skips) + '</div><div class="readonly-box" style="margin-top:10px"><span>生徒ID <b>' + esc(s.id) + '</b></span><span>あと入れられる回数 ' + canBookHtml(s) + '</span><span class="muted">内訳：残り <b>' + s.remaining + '</b>・先使い <b>' + s.advance + '</b></span><span>回数付与済み月 <b>' + esc(s.grantedMonth) + '</b></span>' +
           '<span>LINE <b>' + (s.lineLinked ? (data.lines || []).map(function (l) { return (data.lines.length > 1 ? l.slot + 'つ目 ' : '連携済み ') + esc(l.linkedOn) + (l.lineName ? '（' + esc(l.lineName) + '）' : ''); }).join('／') || '連携済み ' + esc(s.lineLinkedOn) : '未連携') + '</b></span>' + (sameLineHtml(data) ? '<span>同じ LINE の生徒 <b>' + sameLineHtml(data) + '</b></span>' : '') + '<span>在籍状況変更日 <b>' + esc(s.statusChangedOn || '—') + '</b></span><span>今日以降の予約 <b>' + data.upcoming.length + ' 件</b></span><span>登録 <b>' + fmtDT(s.createdAt) + '</b></span><span>更新 <b>' + fmtDT(s.updatedAt) + '</b></span></div>' +
           '<details style="margin-top:10px"><summary class="muted small">回数の履歴（台帳。新しい順・50件まで）</summary><table class="tbl small"><thead><tr><th>日時</th><th>列</th><th>増減</th><th>理由</th><th>予約ID</th><th>備考</th><th>その後（残り／先使い）</th><th>操作者</th></tr></thead><tbody>' +
           data.ledger.map(function (l) { return '<tr><td class="nowrap">' + fmtDT(l.at) + '</td><td>' + esc(l.col) + '</td><td class="num">' + (l.delta > 0 ? '+' : '') + l.delta + '</td><td>' + esc(l.reason) + '</td><td>' + esc(l.bookingId) + '</td><td>' + esc(l.note) + '</td><td class="num">' + l.remainingAfter + '／' + l.advanceAfter + '</td><td class="small">' + esc(l.operator) + '</td></tr>'; }).join('') + '</tbody></table></details>');
@@ -515,6 +566,9 @@
           };
           if (!isNew) {
             $('.adjust', bg).onclick = function () { adjustDialog(s, function () { close(); studentDialog(id, onDone); }); };
+            // 固定を休む日：足す・消すとその場で入る。直しかけの名簿の欄を消さないように、ここだけ描き直す
+            var skReload = function () { api('students.get', { studentId: id }).then(function (r) { if (!r.ok) { toast(r.error, 'err'); return; } $('#skips', bg).innerHTML = skipsHtml(s, r.skips); bindSkips(bg, s, skReload); }); };
+            bindSkips(bg, s, skReload);
             if ($('.linksame', bg)) $('.linksame', bg).onclick = function () { linkSameLineDialog(s, function () { close(); if (onDone) onDone(); studentDialog(id, onDone); }); };
             $$('.sameline', bg).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); close(); studentDialog(a.dataset.id, onDone); }; });
             $$('.unlink', bg).forEach(function (ub) { ub.onclick = function () {
@@ -876,10 +930,12 @@
   }
   /** 予約 1 件にできる操作（予約の一覧の行のボタンと、時間割の札の窓で同じもの）。先頭の 2 つ（先生を替える・時間を動かす。2026-12-20）は、窓では上の大きいボタンにする */
   var MEMO_MAX = 20;   // 予約のメモの長さ（API の MEMO_MAX と同じ）
-  var BIG_ACTS = ['swapTeacher', 'shiftTime', 'setLength'];   // 2026-12-22：長さを変える を足した
+  var BIG_ACTS = ['swapTeacher', 'shiftTime', 'setLength', 'setStore'];   // 2026-12-22：長さを変える、2027-01-02：教室を変える を足した
   function bookingActs(b) {
     var a = [];
-    if (b.state === '予約中') a.push(['swapTeacher', '先生を替える'], ['shiftTime', '時間を動かす'], ['setLength', '長さを変える'], ['move', '日時変更'], ['cancel', 'キャンセル'], ['absent', '期限後欠席'], ['close', '休講'], ['online', b.online ? 'オンラインを外す' : 'オンラインにする'], ['memo', b.memo ? 'メモを直す' : 'メモ']);
+    if (b.state === '予約中') a.push(['swapTeacher', '先生を替える'], ['shiftTime', '時間を動かす'], ['setLength', '長さを変える']);
+    if (b.state === '予約中' && !b.online) a.push(['setStore', '教室を変える']);   // オンラインの予約には教室がない（2027-01-02）
+    if (b.state === '予約中') a.push(['move', '日時変更'], ['cancel', 'キャンセル'], ['absent', '期限後欠席'], ['close', '休講'], ['online', b.online ? 'オンラインを外す' : 'オンラインにする'], ['memo', b.memo ? 'メモを直す' : 'メモ']);
     if (b.state === '期限後欠席') { if (!b.refundedAt) a.push(['refund', '回数を戻す']); a.push(['close', '休講']); }
     if ((b.attention || []).indexOf('同期待ち') >= 0) a.push(['requeue', '書き出し直す']);
     return a;
@@ -922,6 +978,7 @@
     if (act === 'shiftTime') { shiftTimeDialog(b, onDone); return; }
     if (act === 'memo') { bookingDialog(b, onDone); return; }   // メモの欄は予約の窓の中（2026-12-24）
     if (act === 'setLength') { setLengthDialog(b, onDone); return; }
+    if (act === 'setStore') { setStoreDialog(b, onDone); return; }
     if (act === 'requeue') { api('sync.requeue', { bookingId: b.id }).then(done); return; }
     // オンライン（2026-10-01）：生徒が LINE で入れた予約は印なしで入るので、ここで付ける。カレンダーの予定とリマインドに「オンライン」と出る
     if (act === 'online') { api('bookings.setOnline', { bookingId: b.id, online: !b.online }).then(done); return; }
@@ -980,6 +1037,7 @@
         '<div class="field"><label>日付</label><input type="date" name="date" id="date" value="' + esc(b ? b.date : today()) + '" min="' + today() + '"></div>' +
         '<div class="field"><label>開始時刻</label><select name="start" id="start">' + timeOptions(b ? hm(b.start) : '', me.stepMinutes, 540, 1380) + '</select><div class="hint">終了は' + (b ? '元の予約と同じ長さ' : '生徒のコースの時間') + 'で決まります</div></div>' +
         '<div class="field"><label>&nbsp;</label><button type="button" class="btn sub" id="avail">空き確認</button></div>' +
+        '<div class="field full"><label for="bstore">教室</label><select name="store" id="bstore"></select><div class="hint" id="bstorehint"></div></div>' +
         '<div class="field full"><label><input type="checkbox" id="online"' + (b && b.online ? ' checked' : '') + '> オンライン（Teams）</label><div class="hint">店舗は生徒の店舗のまま。カレンダーの予定とリマインドに「オンライン」と出ます</div></div>' +
         (b ? '' : '<div class="field full"><label for="bfmemo">メモ（任意。先生のカレンダーの、お名前のうしろに出ます）</label><input type="text" name="memo" id="bfmemo" maxlength="' + MEMO_MAX + '" placeholder="例：1floor"><div class="hint">' + MEMO_MAX + ' 字まで。生徒さんの画面には出ません</div></div>') +
         '<div class="field full"><label>その日のその先生の出勤時間と予約</label><div class="avail" id="availBox"><span class="muted">先生と日付を選んで「空き確認」</span></div></div></form>' +
@@ -992,11 +1050,17 @@
           $('#availBox', bg).innerHTML = '<span class="muted">確認中…</span>';
           api('bookings.availability', { teacherId: tid, date: d }).then(function (r) {
             if (!r.ok) { $('#availBox', bg).innerHTML = '<span class="muted">' + esc(r.error) + '</span>'; return; }
-            $('#availBox', bg).innerHTML = '<b>出勤</b>：' + (r.slots.length ? r.slots.map(function (s) { return hm(s.start) + '〜' + hm(s.end) + '（' + s.store + '）'; }).join('、') : '<span class="muted">出勤なし（臨時出勤をシフトに登録してから追加してください）</span>') +
+            $('#availBox', bg).innerHTML = '<b>出勤</b>：' + (r.slots.length ? r.slots.map(function (s) { return hm(s.start) + '〜' + hm(s.end) + '（' + esc(s.store || 'どこでも') + '）'; }).join('、') : '<span class="muted">出勤なし（臨時出勤をシフトに登録してから追加してください）</span>') +
               '<br><b>予約</b>：' + (r.bookings.length ? '<ul>' + r.bookings.map(function (x) { return '<li>' + hm(x.start) + '〜' + hm(x.end) + ' ' + esc(x.studentName) + (x.state === '期限後欠席' ? '（期限後欠席）' : '') + (b && x.id === b.id ? '（この予約）' : '') + '</li>'; }).join('') + '</ul>' : 'なし');
           });
         };
-        $('#avail', bg).onclick = avail; $('#tid', bg).onchange = avail; $('#date', bg).onchange = avail;
+        // 教室（2027-01-02）：選べるのは、選んだ先生の担当店舗。オンラインのときは選べない
+        var stores = function () {
+          var sel = $('#bstore', bg), t = me.teachers.find(function (x) { return x.id === $('#tid', bg).value; }), on = $('#online', bg).checked, list = t ? t.stores || [] : [], cur = on || list.indexOf(sel.value) < 0 ? '' : sel.value;
+          sel.innerHTML = opts(list, cur, null, null, 'おまかせ（出勤の教室・指定なしなら生徒さんの教室）'); sel.disabled = on;
+          $('#bstorehint', bg).textContent = on ? 'オンラインのレッスンには教室がありません' : !t ? '先に先生を選ぶと、その先生の担当の教室が出ます' : b ? 'いまの教室は ' + b.store + ' です。引き継がれないので、教室が決まっているときは選んでください' : '生徒さんの店舗と違う教室で受けるときは、ここで選びます';
+        };
+        $('#avail', bg).onclick = avail; $('#tid', bg).onchange = function () { stores(); avail(); }; $('#date', bg).onchange = avail; $('#online', bg).onchange = stores; stores();
         if (b) avail();
         if (!b) {
           var timer = null;
@@ -1138,6 +1202,36 @@
               if (!yes) return;
               withExtend('bookings.setLength', { bookingId: b.id, minutes: m }, function (r) {
                 if (r.cancelled) return;
+                if (!r.ok) { showMsg(bg, r.error, 'err'); return; }
+                toast(r.message); close(); if (onDone) { onDone(); setTimeout(onDone, 4000); }
+              });
+            });
+          };
+        });
+      } });
+  }
+
+  /**
+   * 教室を変える（2027-01-02。screen-admin.md 20章）。先生の担当店舗から選ぶ → 確かめ 1 回 → 保存。日時・先生・回数は変わらない。
+   * その時間の出勤がほかの教室に決まっている・移動時間が足りないときは、理由を窓に出す
+   */
+  function setStoreDialog(b, onDone) {
+    var t = S.me.teachers.find(function (x) { return x.id === b.teacherId; }), list = ((t && t.stores) || []).slice();
+    if (b.store && list.indexOf(b.store) < 0) list.unshift(b.store);
+    openModal({ title: '教室を変える', size: 'narrow', sticky: true,
+      body: bookingLine(b) + '<div class="muted small" style="margin-bottom:8px">今の教室：<b>' + esc(b.store) + '</b>。日時・先生・回数は変わりません。</div>' +
+        '<div class="storepick">' + list.map(function (s) { return '<button type="button" class="tbtn' + (s === b.store ? ' cur' : '') + '" data-s="' + esc(s) + '"' + (s === b.store ? ' disabled' : '') + '>' + esc(s) + (s === b.store ? '　<span class="small">今</span>' : '') + '</button>'; }).join('') + '</div>' +
+        '<div class="muted small" style="margin-top:10px">' + (list.length < 2 ? esc(b.teacherName) + ' 先生の担当の教室は、ここだけです。' : esc(b.teacherName) + ' 先生の担当の教室です。その時間の先生の出勤が「どこでも」か、選んだ教室のときに変えられます。') + '</div>',
+      footer: '<button type="button" class="btn sub close">閉じる</button>',
+      onOpen: function (bg, close) {
+        $$('.tbtn', bg).forEach(function (el) {
+          el.onclick = function () {
+            var s = el.dataset.s;
+            confirmBox('教室を変える', fmtD(b.date) + ' ' + hm(b.start) + '〜' + hm(b.end) + '\n' + b.studentName + ' さん／' + b.teacherName + ' 先生\n' + b.store + ' → ' + s, '変える').then(function (yes) {
+              if (!yes) return;
+              busy(el, true);
+              api('bookings.setStore', { bookingId: b.id, store: s }).then(function (r) {
+                busy(el, false);
                 if (!r.ok) { showMsg(bg, r.error, 'err'); return; }
                 toast(r.message); close(); if (onDone) { onDone(); setTimeout(onDone, 4000); }
               });
